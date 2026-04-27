@@ -41,7 +41,10 @@ function LoginFormContainer() {
       }
 
       router.refresh();
-      router.push(searchParams.get('next') || '/admin');
+      // Only allow internal redirects to prevent open-redirect attacks
+      const next = searchParams.get('next');
+      const redirectTo = next && next.startsWith('/') && !next.startsWith('//') ? next : '/admin';
+      router.push(redirectTo);
     } catch (e) {
       setError(true);
     } finally {

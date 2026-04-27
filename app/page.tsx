@@ -2,7 +2,7 @@
 
 /* eslint-disable @next/next/no-img-element */
 
-import { FormEvent, type InputHTMLAttributes, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { FormEvent, type InputHTMLAttributes, type ReactNode, useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { fetchDoctors, fetchServices, insertBooking, type DbDoctor, type DbService } from '@/lib/supabase-api';
 import { sendBookingEmail } from '@/lib/email';
@@ -50,6 +50,9 @@ export default function Home() {
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [deliveryMode, setDeliveryMode] = useState<'emailjs' | 'formsubmit' | 'mailto' | null>(null);
 
+  const [filterSpec, setFilterSpec] = useState<string | 'All'>('All');
+  const [filterSort, setFilterSort] = useState<'price' | 'experience' | null>(null);
+
   useEffect(() => {
     async function loadCatalog() {
       setCatalogLoading(true);
@@ -71,18 +74,40 @@ export default function Home() {
     loadCatalog();
   }, []);
 
+  const uniqueSpecialties = useMemo(() => {
+     return Array.from(new Set(doctorCatalog.map(d => d.specialty))).filter(Boolean);
+  }, [doctorCatalog]);
+
   const filteredDoctors = useMemo(() => {
+    let result = doctorCatalog;
+
     const search = query.trim().toLowerCase();
-    if (!search) return doctorCatalog;
+    if (search) {
+      result = result.filter((doctor) => {
+        const haystack = [doctor.name, doctor.specialty, doctor.bio, doctor.experience, ...doctor.topics]
+          .join(' ')
+          .toLowerCase();
 
-    return doctorCatalog.filter((doctor) => {
-      const haystack = [doctor.name, doctor.specialty, doctor.bio, doctor.experience, ...doctor.topics]
-        .join(' ')
-        .toLowerCase();
+        return haystack.includes(search);
+      });
+    }
 
-      return haystack.includes(search);
-    });
-  }, [doctorCatalog, query]);
+    if (filterSpec !== 'All') {
+      result = result.filter(d => d.specialty === filterSpec);
+    }
+
+    if (filterSort === 'price') {
+      result = [...result].sort((a,b) => (a.price || 0) - (b.price || 0));
+    } else if (filterSort === 'experience') {
+      result = [...result].sort((a,b) => {
+        const vA = parseInt(a.experience) || 0;
+        const vB = parseInt(b.experience) || 0;
+        return vB - vA;
+      });
+    }
+
+    return result;
+  }, [doctorCatalog, query, filterSpec, filterSort]);
 
   const validationErrors = useMemo(() => {
     const errors: Partial<Record<keyof BookingDetails, string>> = {};
@@ -200,45 +225,61 @@ export default function Home() {
         </div>
       </header>
 
-      <section className="relative z-10 mx-auto max-w-7xl px-6 py-8 sm:px-8 sm:py-9 lg:px-10">
+      <section className="relative z-10 mx-auto max-w-[1400px] px-6 py-12 sm:px-8 lg:px-12">
         <AnimatePresence mode="wait">
           {!activeDoctor ? (
-            <motion.div key="directory" {...panelMotion} transition={{ duration: 0.28 }} className="space-y-10">
-              <div className="max-w-xl space-y-3">
-                <p className="text-[9px] font-black uppercase tracking-[0.4em] text-mist">Provider Directory</p>
-                <h1 className="text-4xl font-black tracking-[-0.05em] text-ink sm:text-5xl">
-                  Connect with your specialist.
+            <motion.div key="directory" {...panelMotion} transition={{ duration: 0.3 }} className="space-y-12">
+              
+              {/* SECTION 1 — HERO */}
+              <div className="max-w-2xl space-y-4 text-left">
+                <p className="text-[12px] font-bold uppercase tracking-[0.15em] text-ink/40">Provider Directory</p>
+                <h1 className="text-4xl font-semibold tracking-tight text-ink sm:text-5xl">
+                  Find the right specialist.
                 </h1>
-                <p className="text-sm font-medium leading-relaxed text-ink/40">
-                  Select a provider below to view qualifications, clinical focus, and session availability. 
+                <p className="text-[16px] leading-[1.6] text-ink/50 max-w-lg">
+                  Select a provider below to view qualifications, clinical focus, and session availability.
                 </p>
               </div>
 
-              <div className="section-card mx-auto max-w-3xl px-5 py-4">
-                <div className="flex items-center gap-3">
-                  <span className="text-ink/38">
+              {/* SECTION 2 — SEARCH */}
+              <div className="mx-auto max-w-2xl">
+                <div className="flex h-[64px] items-center gap-4 rounded-full bg-white px-6 shadow-[0_8px_30px_rgb(0,0,0,0.04)] transition-shadow duration-300 focus-within:shadow-[0_8px_30px_rgb(0,0,0,0.08)] border border-black/[0.04]">
+                  <span className="text-ink/30">
                     <SearchIcon />
                   </span>
                   <input
                     value={query}
                     onChange={(event) => setQuery(event.target.value)}
                     placeholder="Search by doctor name or specialty"
-                    className="w-full bg-transparent text-[15px] text-ink placeholder:text-ink/30 focus:outline-none"
+                    className="w-full bg-transparent text-[16px] text-ink placeholder:text-ink/30 focus:outline-none"
                   />
                 </div>
               </div>
 
+              {/* SECTION 3 — FILTER BAR */}
+              <div className="mx-auto w-full max-w-3xl overflow-x-auto no-scrollbar pb-2">
+                <div className="flex items-center justify-start sm:justify-center gap-2 w-max mx-auto px-1 sm:px-4">
+                   <button onClick={() => setFilterSpec('All')} className={`px-5 py-2.5 rounded-full text-[14px] font-medium transition-colors ${filterSpec === 'All' && !filterSort ? 'bg-black text-white' : 'bg-black/5 text-ink/60 hover:bg-black/10'}`}>All specialties</button>
+                   {uniqueSpecialties.slice(0, 4).map(s => (
+                     <button key={s} onClick={() => setFilterSpec(s)} className={`px-5 py-2.5 rounded-full text-[14px] font-medium transition-colors ${filterSpec === s ? 'bg-black text-white' : 'bg-black/5 text-ink/60 hover:bg-black/10'}`}>{s}</button>
+                   ))}
+                   <div className="w-px h-5 bg-black/10 mx-2" />
+                   <button onClick={() => setFilterSort(filterSort === 'price' ? null : 'price')} className={`px-5 py-2.5 rounded-full text-[14px] font-medium transition-colors ${filterSort === 'price' ? 'bg-black text-white' : 'bg-black/5 text-ink/60 hover:bg-black/10'}`}>Price</button>
+                   <button onClick={() => setFilterSort(filterSort === 'experience' ? null : 'experience')} className={`px-5 py-2.5 rounded-full text-[14px] font-medium transition-colors ${filterSort === 'experience' ? 'bg-black text-white' : 'bg-black/5 text-ink/60 hover:bg-black/10'}`}>Experience</button>
+                </div>
+              </div>
+
               {catalogLoading ? (
-                <div className="section-card px-6 py-16 text-center">
-                  <p className="text-sm text-ink/40 font-medium animate-pulse">Loading doctors from database...</p>
+                <div className="px-6 py-16 text-center">
+                  <p className="text-[15px] text-ink/40 font-medium animate-pulse">Loading doctors from database...</p>
                 </div>
               ) : filteredDoctors.length > 0 ? (
                 <motion.div
                   variants={directoryGridMotion}
                   initial="hidden"
                   whileInView="visible"
-                  viewport={{ once: true, amount: 0.2 }}
-                  className="grid grid-cols-1 gap-8 sm:grid-cols-2 lg:grid-cols-3"
+                  viewport={{ once: true, amount: 0.1 }}
+                  className="mt-4 grid grid-cols-1 gap-8 sm:grid-cols-2 lg:grid-cols-3 mx-auto max-w-[960px] justify-items-center"
                 >
                   {filteredDoctors.map((doctor) => (
                     <DoctorCardRedesigned
@@ -490,14 +531,6 @@ const directoryGridMotion = {
   }
 };
 
-const doctorCardMotion = {
-  hidden: { opacity: 0, y: 18 },
-  visible: {
-    opacity: 1,
-    y: 0,
-    transition: { duration: 0.38, ease: [0.16, 1, 0.3, 1] }
-  }
-};
 
 
 function StepIndicator({ current }: { current: BookingStep }) {
@@ -530,17 +563,6 @@ function StepIndicator({ current }: { current: BookingStep }) {
   );
 }
 
-/** Hook: rotates through an array of strings every `interval` ms */
-function useRotatingTag(tags: string[], interval = 2500): string {
-  const [index, setIndex] = useState(0);
-  useEffect(() => {
-    if (tags.length <= 1) return;
-    const id = setInterval(() => setIndex((i) => (i + 1) % tags.length), interval);
-    return () => clearInterval(id);
-  }, [tags, interval]);
-  return tags.length > 0 ? tags[index % tags.length] : '';
-}
-
 function DoctorCardRedesigned({
   doctor,
   onPreview,
@@ -550,81 +572,86 @@ function DoctorCardRedesigned({
   onPreview: () => void;
   onBook: () => void;
 }) {
-  const isDefaultVector =
-    doctor.image.endsWith('.svg') ||
-    doctor.image.includes('/images/doctors/') ||
-    doctor.image.startsWith('data:image/svg+xml');
+  const isDefaultVector = doctor.image.endsWith('.svg') || doctor.image.startsWith('data:image/svg+xml');
+  const [tagIndex, setTagIndex] = useState(0);
 
-  const activeTag = useRotatingTag(doctor.topics);
+  useEffect(() => {
+    if (!doctor.topics || doctor.topics.length <= 1) return;
+    const interval = setInterval(() => {
+      setTagIndex(prev => (prev + 1) % doctor.topics.length);
+    }, 2000);
+    return () => clearInterval(interval);
+  }, [doctor.topics]);
 
   return (
     <motion.article
-      initial={{ opacity: 0, y: 12 }}
-      animate={{ opacity: 1, y: 0 }}
-      whileHover={{ scale: 1.02 }}
-      transition={{ duration: 0.3 }}
-      className="group relative flex h-full flex-col overflow-hidden rounded-[20px] bg-white shadow-sm transition-all duration-300 hover:shadow-xl"
+      initial={{ opacity: 0, y: 15 }}
+      whileInView={{ opacity: 1, y: 0 }}
+      viewport={{ once: true, margin: "-20px" }}
+      transition={{ duration: 0.3, ease: "easeOut" }}
+      className="group flex w-full max-w-[260px] flex-col cursor-pointer transition-transform duration-300 hover:scale-[1.02]"
+      onClick={onPreview}
     >
-      {/* Image */}
-      <div className="relative h-[220px] w-full overflow-hidden bg-[#f5f5f7]">
+      {/* IMAGE (top) */}
+      <div className="relative w-full overflow-hidden rounded-2xl bg-black/5" style={{ aspectRatio: '4/5' }}>
         <img
           src={doctor.image}
           alt={doctor.name}
-          className={`h-full w-full transition-transform duration-700 ease-out group-hover:scale-105 ${
-            isDefaultVector ? 'p-10 object-contain' : 'object-cover object-top'
-          }`}
+          className={`absolute inset-0 h-full w-full ${isDefaultVector ? 'object-contain p-8' : 'object-cover object-top'}`}
         />
-        <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/20 to-transparent" />
-      </div>
-
-      {/* Content */}
-      <div className="flex flex-1 flex-col p-4">
-        <h3 className="text-[15px] font-bold leading-snug tracking-tight text-ink">{doctor.name}</h3>
-        <p className="mt-0.5 text-xs text-ink/40">{doctor.specialty}</p>
-
-        {/* Rotating focus tag */}
-        {doctor.topics.length > 0 && (
-          <div className="mt-3 h-[26px] overflow-hidden">
-            <AnimatePresence mode="wait">
-              <motion.span
-                key={activeTag}
-                initial={{ opacity: 0, y: 6 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -6 }}
-                transition={{ duration: 0.25 }}
-                className="inline-block rounded-full bg-black/5 px-3 py-1 text-xs text-ink/50"
-              >
-                {activeTag}
-              </motion.span>
-            </AnimatePresence>
-          </div>
-        )}
-
-        {/* Price | Experience */}
-        <div className="mt-auto flex items-center gap-2 pt-4 text-xs text-ink/40">
-          <span className="font-semibold text-ink/70">₹{doctor.price}</span>
-          <span className="text-ink/15">|</span>
-          <span>{doctor.experience}</span>
+        {/* Subtle bottom gradient */}
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 h-2/3 bg-gradient-to-t from-black/80 via-black/10 to-transparent opacity-90" />
+        
+        {/* OVERLAY TEXT */}
+        <div className="absolute inset-x-0 bottom-0 p-4">
+          <h3 className="text-[17px] font-medium leading-tight text-white shadow-sm">{doctor.name}</h3>
+          <p className="mt-0.5 text-[13px] text-white/80">{doctor.specialty}</p>
         </div>
-
-        {/* Book button */}
-        <button
-          type="button"
-          onClick={onBook}
-          className="mt-3 h-10 w-full rounded-full bg-black text-xs font-semibold tracking-wide text-white transition-all active:scale-[0.97]"
-        >
-          Book Now
-        </button>
-
-        {/* Quick view link */}
-        <button
-          type="button"
-          onClick={onPreview}
-          className="mt-2 w-full text-center text-sm text-ink/35 transition hover:text-ink/60"
-        >
-          Quick view
-        </button>
       </div>
+
+      {/* CONTENT BELOW */}
+      <div className="mt-4 flex items-center justify-between px-1">
+        <span className="text-[15px] font-semibold text-ink">₹{doctor.price}</span>
+        <span className="text-[13px] font-medium text-ink/40">{doctor.experience}</span>
+      </div>
+
+      {/* HIGHLIGHT LINE (Rotating Tags) */}
+      <div className="h-5 mt-2 px-1 overflow-hidden pointer-events-none w-full relative">
+        <AnimatePresence mode="popLayout">
+          {doctor.topics && doctor.topics.length > 0 ? (
+            <motion.div
+              key={tagIndex}
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -8 }}
+              transition={{ duration: 0.3 }}
+              className="absolute inset-x-1 text-[12px] font-medium text-ink/50 truncate"
+            >
+               • {doctor.topics[tagIndex]}
+            </motion.div>
+          ) : (
+            <div className="text-[12px] font-medium text-ink/30 truncate"> • Available</div>
+          )}
+        </AnimatePresence>
+      </div>
+
+      {/* PRIMARY CTA */}
+      <button
+        type="button"
+        onClick={(e) => { e.stopPropagation(); onBook(); }}
+        className="mt-3 flex h-[40px] w-full items-center justify-center rounded-full bg-black text-[14px] font-medium text-white transition-opacity hover:opacity-90 active:scale-[0.98]"
+      >
+        Book
+      </button>
+
+      {/* SECONDARY CTA */}
+      <button
+        type="button"
+        onClick={(e) => { e.stopPropagation(); onPreview(); }}
+        className="mt-3 block w-full text-center text-[12px] font-medium text-ink/40 transition-colors hover:text-ink/80 hover:underline"
+      >
+        Quick view
+      </button>
     </motion.article>
   );
 }
@@ -640,114 +667,109 @@ function DoctorPreviewModal({
   onBook: () => void;
 }) {
   const shouldReduceMotion = useReducedMotion();
-  const isDefaultVector =
-    doctor.image.endsWith('.svg') ||
-    doctor.image.includes('/images/doctors/') ||
-    doctor.image.startsWith('data:image/svg+xml');
+  const isDefaultVector = doctor.image.endsWith('.svg') || doctor.image.startsWith('data:image/svg+xml');
 
-  // Body scroll lock
+  // Prevent background scrolling while modal is open
   useEffect(() => {
-    const prev = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
-    return () => { document.body.style.overflow = prev; };
+    return () => { document.body.style.overflow = ''; };
   }, []);
 
-  // Close on Escape
   useEffect(() => {
     const handler = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
     window.addEventListener('keydown', handler);
     return () => window.removeEventListener('keydown', handler);
   }, [onClose]);
 
-  const overlayAnim = shouldReduceMotion
-    ? { initial: { opacity: 1 }, exit: { opacity: 0 } }
-    : { initial: { opacity: 0 }, exit: { opacity: 0 } };
-  const panelAnim = shouldReduceMotion
-    ? { initial: { opacity: 1, y: 0 }, exit: { opacity: 0, y: 0 } }
-    : { initial: { opacity: 0, y: 24 }, exit: { opacity: 0, y: 16 } };
-  const transition = shouldReduceMotion
-    ? { duration: 0 }
-    : { duration: 0.3, ease: [0.16, 1, 0.3, 1] };
-
   return (
     <motion.div
-      initial={overlayAnim.initial}
+      initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
-      exit={overlayAnim.exit}
-      className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center bg-black/30 backdrop-blur-sm"
+      exit={{ opacity: 0 }}
+      transition={{ duration: 0.2 }}
+      className="fixed inset-0 z-[100] flex justify-center items-end sm:items-center bg-black/40 backdrop-blur-sm"
       onClick={onClose}
     >
       <motion.div
-        initial={panelAnim.initial}
+        initial={shouldReduceMotion ? {} : { opacity: 0, y: 40 }}
         animate={{ opacity: 1, y: 0 }}
-        exit={panelAnim.exit}
-        transition={transition}
-        className="relative w-full sm:max-w-[520px] max-h-[90vh] overflow-y-auto overscroll-contain rounded-t-[28px] sm:rounded-[28px] bg-white shadow-2xl"
-        style={{ WebkitOverflowScrolling: 'touch' }}
+        exit={shouldReduceMotion ? {} : { opacity: 0, y: 30 }}
+        transition={shouldReduceMotion ? { duration: 0 } : { duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
+        className="relative flex w-full sm:max-w-[420px] mx-auto flex-col overflow-hidden rounded-t-[24px] sm:rounded-[24px] bg-white shadow-2xl max-h-[90vh] sm:max-h-[85vh] origin-bottom"
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Close */}
+        {/* Mobile Drag Indicator */}
+        <div className="absolute top-3 left-1/2 -translate-x-1/2 h-1 w-12 rounded-full bg-black/15 sm:hidden z-20 pointer-events-none" />
+
+        {/* Close Button */}
         <button
           onClick={onClose}
-          className="absolute right-3 top-3 z-20 flex h-8 w-8 items-center justify-center rounded-full bg-black/5 text-ink/40 transition hover:bg-black/10 hover:text-ink/70"
+          className="absolute right-4 top-4 z-20 flex h-8 w-8 items-center justify-center rounded-full bg-black/20 text-white backdrop-blur-md transition-colors hover:bg-black/40"
         >
           <CloseIcon />
         </button>
 
-        {/* Image */}
-        <div className="relative h-[240px] sm:h-[300px] w-full overflow-hidden bg-[#f5f5f7]">
-          <img
-            src={doctor.image}
-            alt={doctor.name}
-            className={`h-full w-full ${isDefaultVector ? 'object-contain p-14' : 'object-cover object-top'}`}
-          />
-          <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-white/80 via-transparent to-transparent" />
-        </div>
-
-        {/* Content */}
-        <div className="px-6 pb-6 -mt-6 relative">
-          <h2 className="text-xl font-bold tracking-tight text-ink">{doctor.name}</h2>
-          <p className="mt-0.5 text-sm text-ink/40">{doctor.specialty}</p>
-
-          {/* Metrics */}
-          <div className="mt-5 grid grid-cols-2 gap-3">
-            <MetricBlock label="Experience" value={doctor.experience} />
-            <MetricBlock label="Session Fee" value={`₹ ${doctor.price}`} />
-            {doctor.languages && <MetricBlock label="Languages" value={doctor.languages} />}
+        {/* SINGLE scroll container */}
+        <div className="flex-1 overflow-y-auto overscroll-contain pb-6">
+          
+          {/* HERO IMAGE */}
+          <div className="relative w-full shrink-0 bg-black/5" style={{ height: '45vh', maxHeight: '420px' }}>
+            <img
+              src={doctor.image}
+              alt={doctor.name}
+              className={`absolute inset-0 h-full w-full ${isDefaultVector ? 'object-contain p-10' : 'object-cover object-top'}`}
+            />
+            {/* Smooth gradient fade into content */}
+            <div className="absolute inset-x-0 bottom-0 h-32 bg-gradient-to-t from-white via-white/80 to-transparent pointer-events-none" />
           </div>
 
-          {/* Focus areas */}
-          {doctor.topics.length > 0 && (
-            <div className="mt-6">
-              <p className="text-[10px] font-semibold uppercase tracking-widest text-ink/25 mb-2">Focus Areas</p>
-              <div className="flex flex-wrap gap-1.5">
-                {doctor.topics.map((t) => (
-                  <span key={t} className="rounded-full bg-black/5 px-3 py-1 text-xs text-ink/50">
+          {/* CONTENT BLOCK */}
+          <div className="px-6 relative z-10 -mt-6">
+            <h2 className="text-[26px] font-semibold text-ink">{doctor.name}</h2>
+            <p className="mt-0.5 text-[15px] font-medium text-ink/50">{doctor.specialty}</p>
+
+            {/* Meta Line */}
+            <div className="mt-4 flex items-center space-x-2 text-[15px]">
+              <span className="text-ink/60">{doctor.experience}</span>
+              <span className="text-ink/30">•</span>
+              <span className="font-semibold text-ink">₹{doctor.price}</span>
+            </div>
+
+            {/* TAGS (Animated Entry) */}
+            {doctor.topics && doctor.topics.length > 0 && (
+              <div className="mt-6 flex flex-wrap gap-2">
+                {doctor.topics.map((t, i) => (
+                  <motion.span 
+                    initial={{ opacity: 0, y: 10 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.3, delay: i * 0.05 }}
+                    key={t} className="rounded-full bg-black/5 px-3 py-1.5 text-[13px] font-medium text-ink/70"
+                  >
                     {t}
-                  </span>
+                  </motion.span>
                 ))}
               </div>
-            </div>
-          )}
+            )}
 
-          {/* Bio */}
-          {doctor.bio && (
-            <div className="mt-6">
-              <p className="text-[10px] font-semibold uppercase tracking-widest text-ink/25 mb-2">About</p>
-              <p className="text-sm leading-relaxed text-ink/45">{doctor.bio}</p>
-            </div>
-          )}
-
-          {/* Book button */}
-          <div className="mt-8 flex items-center gap-3">
-            <motion.button
-              whileTap={shouldReduceMotion ? {} : { scale: 0.97 }}
-              onClick={onBook}
-              className="h-11 flex-1 rounded-full bg-black text-sm font-semibold tracking-wide text-white transition-all"
-            >
-              Book Now · ₹{doctor.price}
-            </motion.button>
+            {/* DESCRIPTION */}
+            {doctor.bio && (
+              <div className="mt-8">
+                <p className="text-[15px] leading-relaxed text-ink/80 whitespace-pre-wrap">
+                  {doctor.bio}
+                </p>
+              </div>
+            )}
           </div>
+        </div>
+
+        {/* STICKY CTA */}
+        <div className="shrink-0 bg-white p-5 pt-4">
+          <button
+            onClick={onBook}
+            className="flex h-[48px] w-full items-center justify-center rounded-full bg-black text-[15px] font-medium text-white transition-transform duration-200 active:scale-[0.98] hover:opacity-90"
+          >
+            Book Appointment
+          </button>
         </div>
       </motion.div>
     </motion.div>
@@ -832,9 +854,9 @@ function SearchIcon() {
 
 function MetricBlock({ label, value }: { label: string; value: string }) {
   return (
-    <div className="rounded-[24px] bg-black/[0.02] border border-black/[0.015] px-5 py-4">
-      <p className="text-[9px] font-bold uppercase tracking-[0.15em] text-ink/30">{label}</p>
-      <p className="mt-1.5 text-[0.92rem] font-bold text-ink">{value}</p>
+    <div className="rounded-[14px] bg-black/[0.025] px-3.5 py-2.5">
+      <p className="text-[9px] font-medium uppercase tracking-[0.18em] text-ink/25">{label}</p>
+      <p className="mt-1 text-[0.85rem] font-medium text-ink/70">{value}</p>
     </div>
   );
 }
@@ -949,5 +971,3 @@ function Footer() {
     </footer>
   );
 }
-
-

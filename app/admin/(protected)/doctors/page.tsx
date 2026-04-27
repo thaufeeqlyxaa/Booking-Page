@@ -100,35 +100,43 @@ export default function AdminDoctorsPage() {
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const price = Number(form.price);
 
-    if (!form.name.trim() || !form.specialty.trim() || !form.experience.trim() || !form.bio.trim() || !form.price.trim()) {
-      setError('Please fill in all doctor details.');
-      return;
-    }
+    if (!form.name.trim()) return setError('Required: Doctor Name');
+    if (!form.specialty.trim()) return setError('Required: Specialty');
+    if (!form.experience.trim()) return setError('Required: Experience');
+    if (!form.price.toString().trim()) return setError('Required: Session Fee');
+    if (!form.bio.trim()) return setError('Required: Bio');
+    
+    const price = Number(form.price);
     if (Number.isNaN(price) || price <= 0) {
-      setError('Required: Valid consultation fee.');
+      setError('Required: Valid consultation fee (must be a positive number).');
       return;
     }
 
     setSaving(true);
     setError(null);
+    setSuccess(null);
     
     let finalImageUrl = form.image_url.trim() || defaultImage;
 
-    try {
-      if (form.file) {
-        setSuccess('Uploading image...');
+    // 1. IMAGE UPLOAD FLOW: upload FIRST
+    if (form.file) {
+      setSuccess('Uploading image...');
+      try {
         finalImageUrl = await uploadDoctorImage(form.file);
+      } catch (uploadError: any) {
+        setError(uploadError.message || 'Image upload failed. Please try again.');
+        setSaving(false);
+        setSuccess(null);
+        return; // STOP submit if upload fails
       }
-    } catch (uploadError: any) {
-      setError(uploadError.message || 'Image upload failed.');
-      setSaving(false);
-      return;
     }
 
+    setSuccess('Saving doctor...');
+
+    // 3. TOPICS FIELD
     const topicsArray = form.topics
-      .split(/[,\n]/)
+      .split(/[\r\n,]+/)
       .map((t: string) => t.trim())
       .filter(Boolean);
 
@@ -142,26 +150,34 @@ export default function AdminDoctorsPage() {
       topics: topicsArray,
     };
 
-    if (isEditing && editingDoctorId) {
-      const ok = await updateDoctor(editingDoctorId, payload);
-      if (ok) {
-        setSuccess('Doctor profile updated.');
-        await loadDoctors();
-        closeForm();
+    try {
+      if (isEditing && editingDoctorId) {
+        const ok = await updateDoctor(editingDoctorId, payload);
+        if (ok) {
+          setSuccess('Doctor profile successfully updated!');
+          await loadDoctors();
+          setTimeout(closeForm, 1000);
+        } else {
+          setError('Update failed. Please try again.');
+          setSaving(false);
+          setSuccess(null);
+        }
       } else {
-        setError('Update failed. Please try again.');
-        setSaving(false);
+        const created = await insertDoctor(payload);
+        if (created) {
+          setSuccess('New doctor successfully added to directory!');
+          await loadDoctors();
+          setTimeout(closeForm, 1000);
+        } else {
+          setError('Save failed. Please check if this doctor already exists.');
+          setSaving(false);
+          setSuccess(null);
+        }
       }
-    } else {
-      const created = await insertDoctor(payload);
-      if (created) {
-        setSuccess('New doctor added.');
-        await loadDoctors();
-        closeForm();
-      } else {
-        setError('Save failed. Please try again.');
-        setSaving(false);
-      }
+    } catch (saveError: any) {
+      setError(saveError.message || 'Database save failed.');
+      setSaving(false);
+      setSuccess(null);
     }
   };
 
