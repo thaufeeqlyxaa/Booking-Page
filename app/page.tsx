@@ -36,7 +36,6 @@ const panelMotion = {
 };
 
 export default function Home() {
-  const [query, setQuery] = useState('');
   const [doctorCatalog, setDoctorCatalog] = useState<Doctor[]>([]);
   const [serviceCatalog, setServiceCatalog] = useState<Service[]>([]);
   const [catalogLoading, setCatalogLoading] = useState(true);
@@ -46,12 +45,9 @@ export default function Home() {
   const [step, setStep] = useState<BookingStep>('service');
   const [details, setDetails] = useState<BookingDetails>(initialDetails);
   const [showErrors, setShowErrors] = useState(false);
-  const [submitState, setSubmitState] = useState<'idle' | 'loading' | 'error'>('idle');
+  const [submitState, setSubmitState] = useState<'idle' | 'loading'>('idle');
   const [submitError, setSubmitError] = useState<string | null>(null);
-  const [deliveryMode, setDeliveryMode] = useState<'emailjs' | 'formsubmit' | 'mailto' | null>(null);
-
-  const [filterSpec, setFilterSpec] = useState<string | 'All'>('All');
-  const [filterSort, setFilterSort] = useState<'price' | 'experience' | null>(null);
+  const [deliveryMode, setDeliveryMode] = useState<'api-formsubmit' | 'emailjs' | 'formsubmit' | 'mailto' | null>(null);
 
   useEffect(() => {
     async function loadCatalog() {
@@ -73,41 +69,6 @@ export default function Home() {
     }
     loadCatalog();
   }, []);
-
-  const uniqueSpecialties = useMemo(() => {
-     return Array.from(new Set(doctorCatalog.map(d => d.specialty))).filter(Boolean);
-  }, [doctorCatalog]);
-
-  const filteredDoctors = useMemo(() => {
-    let result = doctorCatalog;
-
-    const search = query.trim().toLowerCase();
-    if (search) {
-      result = result.filter((doctor) => {
-        const haystack = [doctor.name, doctor.specialty, doctor.bio, doctor.experience, ...doctor.topics]
-          .join(' ')
-          .toLowerCase();
-
-        return haystack.includes(search);
-      });
-    }
-
-    if (filterSpec !== 'All') {
-      result = result.filter(d => d.specialty === filterSpec);
-    }
-
-    if (filterSort === 'price') {
-      result = [...result].sort((a,b) => (a.price || 0) - (b.price || 0));
-    } else if (filterSort === 'experience') {
-      result = [...result].sort((a,b) => {
-        const vA = parseInt(a.experience) || 0;
-        const vB = parseInt(b.experience) || 0;
-        return vB - vA;
-      });
-    }
-
-    return result;
-  }, [doctorCatalog, query, filterSpec, filterSort]);
 
   const validationErrors = useMemo(() => {
     const errors: Partial<Record<keyof BookingDetails, string>> = {};
@@ -195,7 +156,7 @@ export default function Home() {
       notes: details.notes.trim() || 'None provided',
     }).catch((err) => console.error('Supabase booking insert error:', err));
 
-    // 2. Send email notification (optional — non-blocking)
+    // 2. Send email notification. EmailJS failures fall back inside sendBookingEmail().
     try {
       const result = await sendBookingEmail({
         service: selectedService.name,
@@ -208,7 +169,10 @@ export default function Home() {
       });
       setDeliveryMode(result.mode);
     } catch (emailError) {
-      console.warn('Email notification failed (non-blocking):', emailError);
+      console.error('Email notification failed:', emailError);
+      setSubmitError('Booking was saved, but email delivery failed. Please contact the team directly.');
+      setSubmitState('idle');
+      return;
     }
 
     setSubmitState('idle');
@@ -218,70 +182,43 @@ export default function Home() {
   return (
     <main className="min-h-screen overflow-hidden bg-white text-ink">
       <header className="relative z-10 border-b border-black/6 bg-white/72 backdrop-blur-2xl">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-6 py-5 sm:px-8 lg:px-10">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-6 py-6 sm:px-8 lg:px-10">
           <div className="flex items-center">
-            <img src="/logo.svg" alt="Lyxaa" className="h-9 object-contain" />
+            <img src="/logo.svg" alt="Lyxaa" className="h-12 object-contain sm:h-14" />
           </div>
         </div>
       </header>
 
-      <section className="relative z-10 mx-auto max-w-[1400px] px-6 py-12 sm:px-8 lg:px-12">
+      <section className="relative z-10 mx-auto max-w-[1400px] px-6 py-14 sm:px-8 sm:py-16 lg:px-12">
         <AnimatePresence mode="wait">
           {!activeDoctor ? (
-            <motion.div key="directory" {...panelMotion} transition={{ duration: 0.3 }} className="space-y-12">
+            <motion.div key="directory" {...panelMotion} transition={{ duration: 0.3 }} className="space-y-14">
               
               {/* SECTION 1 — HERO */}
-              <div className="max-w-2xl space-y-4 text-left">
-                <p className="text-[12px] font-bold uppercase tracking-[0.15em] text-ink/40">Provider Directory</p>
-                <h1 className="text-4xl font-semibold tracking-tight text-ink sm:text-5xl">
+              <div className="mx-auto max-w-[760px] space-y-4 text-center">
+                <p className="text-[12px] font-bold uppercase tracking-[0.15em] text-ink/40">Doctor Directory</p>
+                <h1 className="text-[2.2rem] font-semibold tracking-tight text-ink sm:text-[2.7rem]">
                   Find the right specialist.
                 </h1>
-                <p className="text-[16px] leading-[1.6] text-ink/50 max-w-lg">
-                  Select a provider below to view qualifications, clinical focus, and session availability.
+                <p className="mx-auto max-w-2xl text-[16px] leading-[1.6] text-ink/50">
+                  Lyxaa is a doctor-led preventive healthcare brand. Select a provider below to view qualifications,
+                  clinical focus, and session availability.
                 </p>
-              </div>
-
-              {/* SECTION 2 — SEARCH */}
-              <div className="mx-auto max-w-2xl">
-                <div className="flex h-[64px] items-center gap-4 rounded-full bg-white px-6 shadow-[0_8px_30px_rgb(0,0,0,0.04)] transition-shadow duration-300 focus-within:shadow-[0_8px_30px_rgb(0,0,0,0.08)] border border-black/[0.04]">
-                  <span className="text-ink/30">
-                    <SearchIcon />
-                  </span>
-                  <input
-                    value={query}
-                    onChange={(event) => setQuery(event.target.value)}
-                    placeholder="Search by doctor name or specialty"
-                    className="w-full bg-transparent text-[16px] text-ink placeholder:text-ink/30 focus:outline-none"
-                  />
-                </div>
-              </div>
-
-              {/* SECTION 3 — FILTER BAR */}
-              <div className="mx-auto w-full max-w-3xl overflow-x-auto no-scrollbar pb-2">
-                <div className="flex items-center justify-start sm:justify-center gap-2 w-max mx-auto px-1 sm:px-4">
-                   <button onClick={() => setFilterSpec('All')} className={`px-5 py-2.5 rounded-full text-[14px] font-medium transition-colors ${filterSpec === 'All' && !filterSort ? 'bg-black text-white' : 'bg-black/5 text-ink/60 hover:bg-black/10'}`}>All specialties</button>
-                   {uniqueSpecialties.slice(0, 4).map(s => (
-                     <button key={s} onClick={() => setFilterSpec(s)} className={`px-5 py-2.5 rounded-full text-[14px] font-medium transition-colors ${filterSpec === s ? 'bg-black text-white' : 'bg-black/5 text-ink/60 hover:bg-black/10'}`}>{s}</button>
-                   ))}
-                   <div className="w-px h-5 bg-black/10 mx-2" />
-                   <button onClick={() => setFilterSort(filterSort === 'price' ? null : 'price')} className={`px-5 py-2.5 rounded-full text-[14px] font-medium transition-colors ${filterSort === 'price' ? 'bg-black text-white' : 'bg-black/5 text-ink/60 hover:bg-black/10'}`}>Price</button>
-                   <button onClick={() => setFilterSort(filterSort === 'experience' ? null : 'experience')} className={`px-5 py-2.5 rounded-full text-[14px] font-medium transition-colors ${filterSort === 'experience' ? 'bg-black text-white' : 'bg-black/5 text-ink/60 hover:bg-black/10'}`}>Experience</button>
-                </div>
               </div>
 
               {catalogLoading ? (
                 <div className="px-6 py-16 text-center">
                   <p className="text-[15px] text-ink/40 font-medium animate-pulse">Loading doctors from database...</p>
                 </div>
-              ) : filteredDoctors.length > 0 ? (
+              ) : doctorCatalog.length > 0 ? (
                 <motion.div
                   variants={directoryGridMotion}
                   initial="hidden"
                   whileInView="visible"
                   viewport={{ once: true, amount: 0.1 }}
-                  className="mt-4 grid grid-cols-1 gap-8 sm:grid-cols-2 lg:grid-cols-3 mx-auto max-w-[960px] justify-items-center"
+                  className="mx-auto mt-6 flex max-w-[1240px] flex-wrap justify-center gap-x-7 gap-y-8"
                 >
-                  {filteredDoctors.map((doctor) => (
+                  {doctorCatalog.map((doctor) => (
                     <DoctorCardRedesigned
                       key={doctor.id}
                       doctor={doctor}
@@ -295,7 +232,7 @@ export default function Home() {
                   <p className="text-sm text-ink/58">
                     {doctorCatalog.length === 0
                       ? 'No doctors have been added yet. Use the admin area to create profiles.'
-                      : 'No doctors match that search yet.'}
+                      : 'No doctors are available right now.'}
                   </p>
                 </div>
               )}
@@ -531,6 +468,15 @@ const directoryGridMotion = {
   }
 };
 
+function doctorAvailability(slot?: string) {
+  const value = String(slot ?? '').toLowerCase().trim();
+  const unavailable = value.includes('unavailable') || value.includes('offline') || value.includes('not available');
+  return {
+    isAvailable: !unavailable,
+    label: unavailable ? 'Unavailable' : 'Available'
+  };
+}
+
 
 
 function StepIndicator({ current }: { current: BookingStep }) {
@@ -573,85 +519,61 @@ function DoctorCardRedesigned({
   onBook: () => void;
 }) {
   const isDefaultVector = doctor.image.endsWith('.svg') || doctor.image.startsWith('data:image/svg+xml');
-  const [tagIndex, setTagIndex] = useState(0);
-
-  useEffect(() => {
-    if (!doctor.topics || doctor.topics.length <= 1) return;
-    const interval = setInterval(() => {
-      setTagIndex(prev => (prev + 1) % doctor.topics.length);
-    }, 2000);
-    return () => clearInterval(interval);
-  }, [doctor.topics]);
 
   return (
     <motion.article
       initial={{ opacity: 0, y: 15 }}
       whileInView={{ opacity: 1, y: 0 }}
+      whileHover={{ y: -4, scale: 1.018 }}
+      whileTap={{ scale: 0.992 }}
       viewport={{ once: true, margin: "-20px" }}
       transition={{ duration: 0.3, ease: "easeOut" }}
-      className="group flex w-full max-w-[260px] flex-col cursor-pointer transition-transform duration-300 hover:scale-[1.02]"
+      className="group flex w-full max-w-[276px] flex-col cursor-pointer overflow-hidden rounded-[22px] border border-black/[0.06] bg-white shadow-[0_12px_28px_rgba(16,24,40,0.08)] transition-shadow duration-300 hover:shadow-[0_22px_42px_rgba(16,24,40,0.13)]"
       onClick={onPreview}
     >
-      {/* IMAGE (top) */}
-      <div className="relative w-full overflow-hidden rounded-2xl bg-black/5" style={{ aspectRatio: '4/5' }}>
+      <div className="relative h-[216px] w-full overflow-hidden bg-black/5">
         <img
           src={doctor.image}
           alt={doctor.name}
-          className={`absolute inset-0 h-full w-full ${isDefaultVector ? 'object-contain p-8' : 'object-cover object-top'}`}
+          className={`absolute inset-0 h-full w-full transition-transform duration-700 ${isDefaultVector ? 'object-contain p-8' : 'object-cover object-top'} group-hover:scale-[1.03]`}
         />
-        {/* Subtle bottom gradient */}
-        <div className="pointer-events-none absolute inset-x-0 bottom-0 h-2/3 bg-gradient-to-t from-black/80 via-black/10 to-transparent opacity-90" />
-        
-        {/* OVERLAY TEXT */}
-        <div className="absolute inset-x-0 bottom-0 p-4">
-          <h3 className="text-[17px] font-medium leading-tight text-white shadow-sm">{doctor.name}</h3>
-          <p className="mt-0.5 text-[13px] text-white/80">{doctor.specialty}</p>
+      </div>
+
+      <div className="flex flex-1 flex-col space-y-3.5 px-4 pb-4 pt-3.5">
+        <div className="space-y-0.5">
+          <h3 className="line-clamp-1 text-[1.03rem] font-semibold leading-tight tracking-[-0.02em] text-ink">{doctor.name}</h3>
+          <p className="line-clamp-1 text-[11.5px] font-medium text-ink/52">{doctor.specialty}</p>
+        </div>
+        <div className="space-y-2.5">
+          <div className="flex items-baseline justify-between gap-4">
+            <p className="shrink-0 text-[1.08rem] font-semibold text-ink">₹{doctor.price}</p>
+            <p className="min-w-0 text-right text-[12px] font-medium leading-tight text-ink/52">{doctor.experience}</p>
+          </div>
+        </div>
+        <div className="mt-auto flex items-center gap-2 pt-1">
+          <button
+            type="button"
+            onClick={(e) => { e.stopPropagation(); onBook(); }}
+            className="group/book relative flex h-[42px] flex-1 items-center justify-center gap-2 overflow-hidden rounded-full bg-black text-[13px] font-semibold text-white transition-colors hover:bg-[#161616]"
+          >
+            <span className="absolute inset-y-0 -left-10 w-8 rotate-12 bg-white/20 blur-sm transition-transform duration-700 group-hover/book:translate-x-[210px]" />
+            <span className="relative z-10">Book</span>
+            <span className="relative z-10 transition-transform duration-300 group-hover/book:translate-x-0.5">
+              <ArrowRightIcon />
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={(e) => { e.stopPropagation(); onPreview(); }}
+            aria-label={`View ${doctor.name}`}
+            title="Quick view"
+            className="flex h-[42px] w-[42px] items-center justify-center rounded-full border border-black/[0.08] bg-black/[0.025] text-ink/58 transition-colors hover:bg-black hover:text-white"
+          >
+            <EyeIcon />
+          </button>
         </div>
       </div>
-
-      {/* CONTENT BELOW */}
-      <div className="mt-4 flex items-center justify-between px-1">
-        <span className="text-[15px] font-semibold text-ink">₹{doctor.price}</span>
-        <span className="text-[13px] font-medium text-ink/40">{doctor.experience}</span>
-      </div>
-
-      {/* HIGHLIGHT LINE (Rotating Tags) */}
-      <div className="h-5 mt-2 px-1 overflow-hidden pointer-events-none w-full relative">
-        <AnimatePresence mode="popLayout">
-          {doctor.topics && doctor.topics.length > 0 ? (
-            <motion.div
-              key={tagIndex}
-              initial={{ opacity: 0, y: 8 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -8 }}
-              transition={{ duration: 0.3 }}
-              className="absolute inset-x-1 text-[12px] font-medium text-ink/50 truncate"
-            >
-               • {doctor.topics[tagIndex]}
-            </motion.div>
-          ) : (
-            <div className="text-[12px] font-medium text-ink/30 truncate"> • Available</div>
-          )}
-        </AnimatePresence>
-      </div>
-
-      {/* PRIMARY CTA */}
-      <button
-        type="button"
-        onClick={(e) => { e.stopPropagation(); onBook(); }}
-        className="mt-3 flex h-[40px] w-full items-center justify-center rounded-full bg-black text-[14px] font-medium text-white transition-opacity hover:opacity-90 active:scale-[0.98]"
-      >
-        Book
-      </button>
-
-      {/* SECONDARY CTA */}
-      <button
-        type="button"
-        onClick={(e) => { e.stopPropagation(); onPreview(); }}
-        className="mt-3 block w-full text-center text-[12px] font-medium text-ink/40 transition-colors hover:text-ink/80 hover:underline"
-      >
-        Quick view
-      </button>
     </motion.article>
   );
 }
@@ -668,6 +590,7 @@ function DoctorPreviewModal({
 }) {
   const shouldReduceMotion = useReducedMotion();
   const isDefaultVector = doctor.image.endsWith('.svg') || doctor.image.startsWith('data:image/svg+xml');
+  const availability = doctorAvailability(doctor.slot);
 
   // Prevent background scrolling while modal is open
   useEffect(() => {
@@ -687,7 +610,7 @@ function DoctorPreviewModal({
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
       transition={{ duration: 0.2 }}
-      className="fixed inset-0 z-[100] flex justify-center items-end sm:items-center bg-black/40 backdrop-blur-sm"
+      className="fixed inset-0 z-[100] flex items-end justify-center bg-black/42 px-0 backdrop-blur-[18px] sm:items-center sm:px-6"
       onClick={onClose}
     >
       <motion.div
@@ -695,80 +618,90 @@ function DoctorPreviewModal({
         animate={{ opacity: 1, y: 0 }}
         exit={shouldReduceMotion ? {} : { opacity: 0, y: 30 }}
         transition={shouldReduceMotion ? { duration: 0 } : { duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
-        className="relative flex w-full sm:max-w-[420px] mx-auto flex-col overflow-hidden rounded-t-[24px] sm:rounded-[24px] bg-white shadow-2xl max-h-[90vh] sm:max-h-[85vh] origin-bottom"
+        className="relative mx-auto flex max-h-[92vh] w-full origin-bottom flex-col overflow-hidden rounded-t-[32px] bg-white shadow-[0_34px_100px_rgba(0,0,0,0.30)] sm:max-h-[88vh] sm:max-w-[520px] sm:rounded-[34px]"
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Mobile Drag Indicator */}
-        <div className="absolute top-3 left-1/2 -translate-x-1/2 h-1 w-12 rounded-full bg-black/15 sm:hidden z-20 pointer-events-none" />
+        <div className="pointer-events-none absolute left-1/2 top-3 z-20 h-1 w-11 -translate-x-1/2 rounded-full bg-black/14 sm:hidden" />
 
-        {/* Close Button */}
         <button
           onClick={onClose}
-          className="absolute right-4 top-4 z-20 flex h-8 w-8 items-center justify-center rounded-full bg-black/20 text-white backdrop-blur-md transition-colors hover:bg-black/40"
+          aria-label="Close doctor profile"
+          className="absolute right-4 top-4 z-20 flex h-9 w-9 items-center justify-center rounded-full bg-white/86 text-ink/60 shadow-[0_8px_22px_rgba(0,0,0,0.10)] backdrop-blur-xl transition-colors hover:bg-white hover:text-ink"
         >
           <CloseIcon />
         </button>
 
-        {/* SINGLE scroll container */}
-        <div className="flex-1 overflow-y-auto overscroll-contain pb-6">
-          
-          {/* HERO IMAGE */}
-          <div className="relative w-full shrink-0 bg-black/5" style={{ height: '45vh', maxHeight: '420px' }}>
-            <img
-              src={doctor.image}
-              alt={doctor.name}
-              className={`absolute inset-0 h-full w-full ${isDefaultVector ? 'object-contain p-10' : 'object-cover object-top'}`}
-            />
-            {/* Smooth gradient fade into content */}
-            <div className="absolute inset-x-0 bottom-0 h-32 bg-gradient-to-t from-white via-white/80 to-transparent pointer-events-none" />
-          </div>
-
-          {/* CONTENT BLOCK */}
-          <div className="px-6 relative z-10 -mt-6">
-            <h2 className="text-[26px] font-semibold text-ink">{doctor.name}</h2>
-            <p className="mt-0.5 text-[15px] font-medium text-ink/50">{doctor.specialty}</p>
-
-            {/* Meta Line */}
-            <div className="mt-4 flex items-center space-x-2 text-[15px]">
-              <span className="text-ink/60">{doctor.experience}</span>
-              <span className="text-ink/30">•</span>
-              <span className="font-semibold text-ink">₹{doctor.price}</span>
+        <div className="flex-1 overflow-y-auto overscroll-contain">
+          <div className="px-5 pb-6 pt-8 sm:px-7 sm:pb-7 sm:pt-7">
+            <div className="relative mx-auto max-w-[340px] overflow-hidden rounded-[30px] bg-[#f2f2f2] shadow-[0_22px_52px_rgba(0,0,0,0.10)]">
+              <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_10%,rgba(255,255,255,0.95),rgba(255,255,255,0)_42%),linear-gradient(180deg,rgba(255,255,255,0.24),rgba(0,0,0,0.04))]" />
+              <div className="relative mx-auto h-[250px] w-full sm:h-[278px]">
+                <img
+                  src={doctor.image}
+                  alt={doctor.name}
+                  className={`absolute inset-0 h-full w-full ${isDefaultVector ? 'object-contain p-8' : 'object-cover object-center'}`}
+                />
+                <div className="pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-black/18 via-black/3 to-transparent" />
+              </div>
             </div>
 
-            {/* TAGS (Animated Entry) */}
-            {doctor.topics && doctor.topics.length > 0 && (
-              <div className="mt-6 flex flex-wrap gap-2">
-                {doctor.topics.map((t, i) => (
-                  <motion.span 
-                    initial={{ opacity: 0, y: 10 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ duration: 0.3, delay: i * 0.05 }}
-                    key={t} className="rounded-full bg-black/5 px-3 py-1.5 text-[13px] font-medium text-ink/70"
-                  >
-                    {t}
-                  </motion.span>
-                ))}
+            <section className="mx-auto mt-6 max-w-[420px] text-center">
+              <p className="text-[10px] font-semibold uppercase tracking-[0.26em] text-ink/28">Doctor Profile</p>
+              <h2 className="mt-2 text-[30px] font-semibold leading-[1.02] tracking-[-0.04em] text-ink sm:text-[34px]">
+                {doctor.name}
+              </h2>
+              <p className="mx-auto mt-2 max-w-[390px] text-[13px] font-medium leading-relaxed text-ink/56 sm:text-[14px]">
+                {doctor.specialty}
+              </p>
+              <span className="mt-4 inline-flex items-center gap-2 rounded-full bg-black/[0.035] px-3 py-2 text-[12px] font-semibold text-ink/62">
+                <span className={`h-1.5 w-1.5 rounded-full ${availability.isAvailable ? 'bg-emerald-500' : 'bg-zinc-400'}`} />
+                {availability.label}
+              </span>
+            </section>
+
+            <section className="mx-auto mt-5 grid max-w-[420px] grid-cols-2 gap-2.5 rounded-[24px] bg-black/[0.025] p-2.5">
+              <div className="rounded-[18px] bg-white px-4 py-3.5 shadow-[0_8px_24px_rgba(0,0,0,0.035)]">
+                <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-ink/30">Fee</p>
+                <p className="mt-2 text-[20px] font-semibold tracking-[-0.03em] text-ink">Rs. {doctor.price}</p>
               </div>
+              <div className="rounded-[18px] bg-white px-4 py-3.5 shadow-[0_8px_24px_rgba(0,0,0,0.035)]">
+                <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-ink/30">Experience</p>
+                <p className="mt-2 line-clamp-1 text-[14px] font-semibold text-ink/70">{doctor.experience}</p>
+              </div>
+            </section>
+
+            {doctor.topics && doctor.topics.length > 0 && (
+              <section className="mx-auto mt-4 flex max-w-[420px] flex-wrap justify-center gap-2">
+                {doctor.topics.slice(0, 3).map((topic) => (
+                  <span key={topic} className="rounded-full bg-black/[0.035] px-3 py-1.5 text-[12px] font-medium text-ink/54">
+                    {topic}
+                  </span>
+                ))}
+              </section>
             )}
 
-            {/* DESCRIPTION */}
             {doctor.bio && (
-              <div className="mt-8">
-                <p className="text-[15px] leading-relaxed text-ink/80 whitespace-pre-wrap">
+              <section className="mx-auto mt-6 max-w-[420px] border-t border-black/[0.06] pt-5">
+                <p className="mb-3 text-[10px] font-semibold uppercase tracking-[0.22em] text-ink/30">About</p>
+                <p className="whitespace-pre-wrap text-[14px] leading-[1.75] text-ink/70">
                   {doctor.bio}
                 </p>
-              </div>
+              </section>
             )}
           </div>
         </div>
 
         {/* STICKY CTA */}
-        <div className="shrink-0 bg-white p-5 pt-4">
+        <div className="shrink-0 border-t border-black/[0.06] bg-white/96 px-5 py-4 backdrop-blur sm:px-7">
           <button
             onClick={onBook}
-            className="flex h-[48px] w-full items-center justify-center rounded-full bg-black text-[15px] font-medium text-white transition-transform duration-200 active:scale-[0.98] hover:opacity-90"
+            className="group/book relative mx-auto flex h-[48px] w-full max-w-[320px] items-center justify-center gap-2 overflow-hidden rounded-full bg-black text-[14px] font-semibold text-white shadow-[0_12px_30px_rgba(0,0,0,0.18)] transition-all duration-300 hover:-translate-y-0.5 hover:bg-[#161616] hover:shadow-[0_16px_34px_rgba(0,0,0,0.24)]"
           >
-            Book Appointment
+            <span className="absolute inset-y-0 -left-10 w-8 rotate-12 bg-white/20 blur-sm transition-transform duration-700 group-hover/book:translate-x-[680px]" />
+            <span className="relative z-10">Book Appointment</span>
+            <span className="relative z-10 transition-transform duration-300 group-hover/book:translate-x-0.5">
+              <ArrowRightIcon />
+            </span>
           </button>
         </div>
       </motion.div>
@@ -842,22 +775,21 @@ function InlineNotice({ children }: { children: ReactNode }) {
   return <p className="rounded-[18px] bg-black/5 px-4 py-3 text-sm text-ink">{children}</p>;
 }
 
-function SearchIcon() {
+function ArrowRightIcon() {
   return (
-    <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
-      <circle cx="11" cy="11" r="7" stroke="currentColor" strokeWidth="1.8" />
-      <path d="M20 20L16.65 16.65" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M5 12h14" />
+      <path d="m13 6 6 6-6 6" />
     </svg>
   );
 }
 
-
-function MetricBlock({ label, value }: { label: string; value: string }) {
+function EyeIcon() {
   return (
-    <div className="rounded-[14px] bg-black/[0.025] px-3.5 py-2.5">
-      <p className="text-[9px] font-medium uppercase tracking-[0.18em] text-ink/25">{label}</p>
-      <p className="mt-1 text-[0.85rem] font-medium text-ink/70">{value}</p>
-    </div>
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12Z" />
+      <circle cx="12" cy="12" r="2.5" />
+    </svg>
   );
 }
 
@@ -933,25 +865,40 @@ function SuccessState({ onReset }: { onReset: () => void }) {
 }
 
 function Footer() {
+  const footerLinks = [
+    { label: 'Home', href: 'https://lyxaa.com/' },
+    { label: 'About', href: 'https://lyxaa.com/about' },
+    { label: 'Blog', href: 'https://lyxaa.com/blog' },
+    { label: 'Privacy', href: 'https://lyxaa.com/policies/privacy-policy' },
+    { label: 'Terms', href: 'https://lyxaa.com/policies/terms-conditions' }
+  ];
+
   return (
-    <footer className="mt-20 border-t border-black/[0.05] bg-white/40 pb-16 pt-16 backdrop-blur-sm">
+    <footer className="mt-20 border-t border-black/[0.05] bg-white pb-12 pt-12">
       <div className="mx-auto max-w-6xl px-5 sm:px-8">
-        <div className="flex flex-col gap-10 md:flex-row md:items-start md:justify-between">
-          <div className="flex flex-col items-center md:items-start">
-            <img src="/logo.svg" alt="Lyxaa" className="h-10 object-contain" />
-            <p className="mt-4 text-sm text-ink/40 max-w-[280px]">
-              Premium medical booking platform. Built for minimalist performance.
+        <div className="flex flex-col items-center gap-8 text-center md:flex-row md:items-center md:justify-between md:text-left">
+          <div>
+            <img src="/logo.svg" alt="Lyxaa" className="mx-auto h-11 object-contain md:mx-0 sm:h-12" />
+            <p className="mt-4 max-w-[330px] text-sm leading-relaxed text-ink/42">
+              Doctor-led preventive healthcare booking for consultations, wellness programs, and specialist care.
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center justify-center gap-6 md:justify-end">
-            <a href="#" className="text-sm font-medium text-ink/50 transition hover:text-ink">Legal</a>
-            <a href="#" className="text-sm font-medium text-ink/50 transition hover:text-ink">Privacy</a>
-            <a href="#" className="text-sm font-medium text-ink/50 transition hover:text-ink">Support</a>
-            <div className="h-4 w-px bg-ink/10" />
+          <div className="flex flex-col items-center gap-5 md:items-end">
+            <nav className="flex flex-wrap items-center justify-center gap-x-5 gap-y-2 md:justify-end" aria-label="Footer navigation">
+              {footerLinks.map((link) => (
+                <a
+                  key={link.href}
+                  href={link.href}
+                  className="text-sm font-medium text-ink/48 transition-colors hover:text-ink"
+                >
+                  {link.label}
+                </a>
+              ))}
+            </nav>
             <a 
               href="/admin/login" 
-              className="flex items-center gap-2 rounded-full border border-black/[0.08] bg-white px-5 py-2 text-sm font-bold text-ink shadow-sm transition hover:bg-black hover:text-white"
+              className="inline-flex items-center gap-2 rounded-full border border-black/[0.08] bg-white px-4 py-2 text-xs font-semibold text-ink/72 shadow-sm transition-colors hover:bg-black hover:text-white"
             >
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
                 <rect x="3" y="3" width="7" height="7"></rect>
@@ -964,7 +911,7 @@ function Footer() {
           </div>
         </div>
 
-        <div className="mt-12 text-center text-[10px] font-bold uppercase tracking-[0.3em] text-ink/20">
+        <div className="mt-10 border-t border-black/[0.05] pt-6 text-center text-[10px] font-semibold uppercase tracking-[0.24em] text-ink/24">
           © 2026 LYXAA DIGITAL INSTRUMENTS. ALL RIGHTS RESERVED.
         </div>
       </div>

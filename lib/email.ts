@@ -11,19 +11,25 @@ export type BookingPayload = {
 };
 
 export type BookingSendResult = {
-  mode: 'emailjs' | 'formsubmit' | 'mailto';
+  mode: 'api-formsubmit' | 'emailjs' | 'formsubmit' | 'mailto';
 };
 
 const SERVICE_ID = process.env.NEXT_PUBLIC_EMAILJS_SERVICE_ID;
 const TEMPLATE_ID = process.env.NEXT_PUBLIC_EMAILJS_TEMPLATE_ID;
 const PUBLIC_KEY = process.env.NEXT_PUBLIC_EMAILJS_PUBLIC_KEY;
-const RECIPIENT_EMAIL = process.env.NEXT_PUBLIC_BOOKING_RECIPIENT_EMAIL || 'thaufeeq.lyxaa@gmail.com';
+const RECIPIENT_EMAIL = 'thaufeeq.lyxaa@gmail.com';
+
+function isConfiguredValue(value: string | undefined): value is string {
+  if (!value) return false;
+  const normalized = value.trim().toLowerCase();
+  return normalized.length > 0 && !normalized.startsWith('your_') && normalized !== 'changeme';
+}
 
 function validateEmailJSConfig(): boolean {
   const missing: string[] = [];
-  if (!SERVICE_ID) missing.push('NEXT_PUBLIC_EMAILJS_SERVICE_ID');
-  if (!TEMPLATE_ID) missing.push('NEXT_PUBLIC_EMAILJS_TEMPLATE_ID');
-  if (!PUBLIC_KEY) missing.push('NEXT_PUBLIC_EMAILJS_PUBLIC_KEY');
+  if (!isConfiguredValue(SERVICE_ID)) missing.push('NEXT_PUBLIC_EMAILJS_SERVICE_ID');
+  if (!isConfiguredValue(TEMPLATE_ID)) missing.push('NEXT_PUBLIC_EMAILJS_TEMPLATE_ID');
+  if (!isConfiguredValue(PUBLIC_KEY)) missing.push('NEXT_PUBLIC_EMAILJS_PUBLIC_KEY');
 
   if (missing.length > 0) {
     console.warn(
@@ -38,12 +44,15 @@ function validateEmailJSConfig(): boolean {
 }
 
 // Template keys sent to EmailJS must exactly match the template variables:
-// name, phone, email, age, doctor, service, notes
+// to_email, name, phone, email, age, doctor, service, notes
 function buildTemplateParams(payload: BookingPayload) {
   return {
+    to_email: RECIPIENT_EMAIL,
     name: payload.name,
     phone: payload.phone,
     email: payload.email,
+    from_email: payload.email,
+    reply_to: payload.email,
     age: payload.age,
     doctor: payload.doctor,
     service: payload.service,
@@ -77,9 +86,16 @@ async function sendWithFormSubmit(payload: BookingPayload) {
     },
     body: JSON.stringify({
       _subject: `New booking request: ${payload.doctor} / ${payload.service}`,
-      _template: 'table',
+      _template: 'box',
       _captcha: 'false',
-      ...buildTemplateParams(payload)
+      _replyto: payload.email,
+      'Patient Name': payload.name,
+      'Phone Number': payload.phone,
+      'Email Address': payload.email,
+      Age: payload.age,
+      Doctor: payload.doctor,
+      Service: payload.service,
+      Notes: payload.notes || 'None provided'
     })
   });
 
@@ -90,10 +106,38 @@ async function sendWithFormSubmit(payload: BookingPayload) {
   return response.json();
 }
 
+async function sendWithBookingApi(payload: BookingPayload) {
+  const response = await fetch('/api/booking-email', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Accept: 'application/json'
+    },
+    body: JSON.stringify(payload)
+  });
+
+  if (!response.ok) {
+    throw new Error('Booking email API failed.');
+  }
+
+  return response.json();
+}
+
 export async function sendBookingEmail(payload: BookingPayload): Promise<BookingSendResult> {
+  try {
+    await sendWithBookingApi(payload);
+    return { mode: 'api-formsubmit' };
+  } catch (error) {
+    console.warn('[Booking API] Send failed — trying client fallback.', error);
+  }
+
   if (validateEmailJSConfig() && SERVICE_ID && TEMPLATE_ID && PUBLIC_KEY) {
-    await emailjs.send(SERVICE_ID, TEMPLATE_ID, buildTemplateParams(payload), PUBLIC_KEY);
-    return { mode: 'emailjs' };
+    try {
+      await emailjs.send(SERVICE_ID, TEMPLATE_ID, buildTemplateParams(payload), PUBLIC_KEY);
+      return { mode: 'emailjs' };
+    } catch (error) {
+      console.warn('[EmailJS] Send failed — falling back to FormSubmit.', error);
+    }
   }
 
   try {

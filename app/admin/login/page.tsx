@@ -1,6 +1,6 @@
 'use client';
 
-import { Suspense, useState, useEffect } from 'react';
+import { Suspense, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -18,25 +18,25 @@ function LoginFormContainer() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState(searchParams.get('error') === 'invalid');
+  const [error, setError] = useState(searchParams.get('error') === 'unauthorized' ? 'unauthorized' : searchParams.get('error') === 'invalid' ? 'invalid' : '');
 
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setLoading(true);
-    setError(false);
+    setError('');
 
     const formData = new FormData(event.currentTarget);
     const email = String(formData.get('email'));
     const password = String(formData.get('password'));
 
     try {
-      const { data, error: sbError } = await supabase.auth.signInWithPassword({
+      const { error: sbError } = await supabase.auth.signInWithPassword({
         email,
         password,
       });
 
       if (sbError) {
-        setError(true);
+        setError('invalid');
         return;
       }
 
@@ -46,7 +46,7 @@ function LoginFormContainer() {
       const redirectTo = next && next.startsWith('/') && !next.startsWith('//') ? next : '/admin';
       router.push(redirectTo);
     } catch (e) {
-      setError(true);
+      setError('invalid');
     } finally {
       setLoading(false);
     }
@@ -90,7 +90,7 @@ function LoginFormContainer() {
                   exit={{ opacity: 0, height: 0 }}
                   className="rounded-2xl bg-red-500/5 px-4 py-3 text-[0.82rem] font-bold text-red-500"
                 >
-                  Invalid email or password.
+                  {error === 'unauthorized' ? 'This account is not allowed to access admin.' : 'Invalid email or password.'}
                 </motion.p>
               )}
             </AnimatePresence>
@@ -154,4 +154,3 @@ function LoginField({
     </div>
   );
 }
-

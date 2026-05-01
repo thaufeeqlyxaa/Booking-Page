@@ -18,6 +18,7 @@ type DoctorFormState = {
   bio: string;
   price: string;
   topics: string;
+  available: boolean;
   file: File | null;
 };
 
@@ -31,6 +32,7 @@ const initialDoctorForm: DoctorFormState = {
   bio: '',
   price: '',
   topics: '',
+  available: true,
   file: null
 };
 
@@ -84,6 +86,7 @@ export default function AdminDoctorsPage() {
       bio: doctor.bio,
       price: String(doctor.price),
       topics: (doctor.topics ?? []).join('\n'),
+      available: !String(doctor.slot ?? 'Available').toLowerCase().includes('unavailable'),
       file: null
     });
     setEditingDoctorId(doctor.id);
@@ -148,6 +151,7 @@ export default function AdminDoctorsPage() {
       image_url: finalImageUrl,
       price,
       topics: topicsArray,
+      slot: form.available ? 'Available' : 'Unavailable',
     };
 
     try {
@@ -230,6 +234,21 @@ export default function AdminDoctorsPage() {
                 <Input label="Specialty" value={form.specialty} onChange={v => updateField('specialty', v)} placeholder="Lead Psychotherapist" />
                 <Input label="Experience" value={form.experience} onChange={v => updateField('experience', v)} placeholder="12 yrs experience" />
                 <Input label="Session Fee (₹)" value={form.price} onChange={v => updateField('price', v)} placeholder="1500" inputMode="numeric" />
+                <div>
+                  <p className="mb-2 ml-1 text-[9px] font-black uppercase tracking-[0.25em] text-ink/25">Availability</p>
+                  <button
+                    type="button"
+                    onClick={() => setForm((current) => ({ ...current, available: !current.available }))}
+                    className={`flex h-12 w-full items-center justify-between rounded-[18px] px-4 text-[0.85rem] font-bold transition ${
+                      form.available ? 'bg-emerald-50 text-emerald-700' : 'bg-black/[0.03] text-ink/55'
+                    }`}
+                  >
+                    <span>{form.available ? 'Available for booking' : 'Unavailable'}</span>
+                    <span className={`h-5 w-9 rounded-full p-0.5 transition ${form.available ? 'bg-emerald-500/25' : 'bg-black/10'}`}>
+                      <span className={`block h-4 w-4 rounded-full bg-white shadow transition ${form.available ? 'translate-x-4' : 'translate-x-0'}`} />
+                    </span>
+                  </button>
+                </div>
                 <div className="md:col-span-2">
                   <p className="text-[9px] font-black uppercase tracking-[0.25em] text-ink/25 mb-2 ml-1">Profile Image</p>
                   <div className="flex items-center gap-4">
@@ -311,6 +330,10 @@ export default function AdminDoctorsPage() {
                 <MiniPill label="Experience" value={doctor.experience} />
                 <MiniPill label="Fee" value={`₹ ${doctor.price}`} />
               </div>
+              <p className="mt-3 inline-flex w-fit items-center gap-2 rounded-full bg-black/[0.03] px-3 py-1 text-[0.72rem] font-bold text-ink/55">
+                <span className={`h-1.5 w-1.5 rounded-full ${String(doctor.slot ?? 'Available').toLowerCase().includes('unavailable') ? 'bg-zinc-400' : 'bg-emerald-500'}`} />
+                {String(doctor.slot ?? 'Available').toLowerCase().includes('unavailable') ? 'Unavailable' : 'Available'}
+              </p>
 
               <p className="mt-4 text-sm text-ink/50 leading-relaxed line-clamp-2">{doctor.bio}</p>
             </article>

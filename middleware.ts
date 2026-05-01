@@ -3,6 +3,10 @@ import { NextResponse, type NextRequest } from 'next/server';
 
 export async function middleware(request: NextRequest) {
   let supabaseResponse = NextResponse.next({ request });
+  const allowedAdminEmails = (process.env.ADMIN_EMAILS ?? '')
+    .split(',')
+    .map((email) => email.trim().toLowerCase())
+    .filter(Boolean);
 
   const supabase = createServerClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -31,11 +35,21 @@ export async function middleware(request: NextRequest) {
   } = await supabase.auth.getUser();
 
   const isLoginPage = request.nextUrl.pathname === '/admin/login';
+  const userEmail = user?.email?.toLowerCase();
+  const isAllowedAdmin =
+    !user || allowedAdminEmails.length === 0 || (userEmail ? allowedAdminEmails.includes(userEmail) : false);
 
   // Unauthenticated user trying to access protected admin pages → login
   if (!user && !isLoginPage) {
     const url = request.nextUrl.clone();
     url.pathname = '/admin/login';
+    return NextResponse.redirect(url);
+  }
+
+  if (user && !isAllowedAdmin) {
+    const url = request.nextUrl.clone();
+    url.pathname = '/admin/login';
+    url.searchParams.set('error', 'unauthorized');
     return NextResponse.redirect(url);
   }
 

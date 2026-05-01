@@ -5,7 +5,6 @@
  */
 
 import { supabase } from '@/utils/supabase/client';
-import { Doctor, Service, Booking } from '@/types';
 
 // ─────────────────────────────────────────────
 // TYPE DEFINITIONS (matching Supabase schema)
@@ -52,6 +51,17 @@ export type DbBooking = {
 // DOCTORS
 // ─────────────────────────────────────────────
 
+function doctorDbPayload(doctor: Partial<DbDoctor>) {
+  return {
+    name: doctor.name,
+    specialty: doctor.specialty,
+    experience: doctor.experience,
+    bio: doctor.bio,
+    image_url: doctor.image_url,
+    price: doctor.price
+  };
+}
+
 export async function fetchDoctors(): Promise<DbDoctor[]> {
   const { data, error } = await supabase
     .from('doctors')
@@ -77,12 +87,9 @@ export async function insertDoctor(doctor: Omit<DbDoctor, 'id' | 'created_at'>):
     return null;
   }
 
-  // Strip frontend-only fields before sending to Supabase
-  const { topics, hours, languages, slot, ...dbPayload } = doctor as any;
-
   const { data, error } = await supabase
     .from('doctors')
-    .insert([{ ...dbPayload }])
+    .insert([doctorDbPayload(doctor)])
     .select()
     .single();
 
@@ -94,10 +101,7 @@ export async function insertDoctor(doctor: Omit<DbDoctor, 'id' | 'created_at'>):
 }
 
 export async function updateDoctor(id: string, updates: Partial<DbDoctor>): Promise<boolean> {
-  // Strip frontend-only fields before sending to Supabase
-  const { topics, hours, languages, slot, id: _id, created_at, ...dbPayload } = updates as any;
-
-  const { error } = await supabase.from('doctors').update(dbPayload).eq('id', id);
+  const { error } = await supabase.from('doctors').update(doctorDbPayload(updates)).eq('id', id);
   if (error) {
     console.error('updateDoctor error:', error.message);
     return false;
@@ -224,14 +228,6 @@ export async function fetchBookings() {
   }
 
   return data;
-}
-
-// ─────────────────────────────────────────────
-// SEED (STEP 4 + 5)
-// ─────────────────────────────────────────────
-
-export async function seedDatabase() {
-  // Data is managed via admin UI.
 }
 
 // ─────────────────────────────────────────────
