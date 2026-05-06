@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from 'next/server';
 
-const RECIPIENT_EMAIL = 'thaufeeq.lyxaa@gmail.com';
+const RECIPIENT_EMAIL = 'hello@lyxaa.com';
 
 type BookingEmailPayload = {
   service?: string;

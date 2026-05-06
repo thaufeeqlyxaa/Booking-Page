@@ -17,7 +17,7 @@ export type BookingSendResult = {
 const SERVICE_ID = process.env.NEXT_PUBLIC_EMAILJS_SERVICE_ID;
 const TEMPLATE_ID = process.env.NEXT_PUBLIC_EMAILJS_TEMPLATE_ID;
 const PUBLIC_KEY = process.env.NEXT_PUBLIC_EMAILJS_PUBLIC_KEY;
-const RECIPIENT_EMAIL = 'thaufeeq.lyxaa@gmail.com';
+const RECIPIENT_EMAIL = 'hello@lyxaa.com';
 
 function isConfiguredValue(value: string | undefined): value is string {
   if (!value) return false;
